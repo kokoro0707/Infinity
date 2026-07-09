@@ -81,11 +81,11 @@ public class BattleManager : MonoBehaviour
 
     public void OnDodgeLeft()
     {
-        player.Dodge();
+        player.DodgeLeft();
     }
 
     public void OnDodgeRight()
     {
-        player.Dodge();
+        player.DodgeRight();
     }
 }

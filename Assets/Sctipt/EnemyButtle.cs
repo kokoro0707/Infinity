@@ -9,6 +9,8 @@ public class EnemyBattle : MonoBehaviour
     public float attackInterval = 3.0f;
     public float attackWarningTime = 1.0f;
 
+    public Animator animator;
+
     public GameObject warningMark;
 
     private PlayerBattle player;
@@ -46,6 +48,19 @@ public class EnemyBattle : MonoBehaviour
                 warningMark.SetActive(false);
             }
 
+            // 攻撃アニメーション開始
+            if (animator != null)
+            {
+                animator.SetTrigger("Attack");
+            }
+
+            // 剣を振るまで少し待つ
+            yield return new WaitForSeconds(0.4f);
+
+            // ダメージ
+            player.TakeDamage(attackDamage);
+
+
             if (player != null && player.currentHP > 0)
             {
                 player.TakeDamage(attackDamage);
@@ -60,5 +75,19 @@ public class EnemyBattle : MonoBehaviour
     {
         currentHP -= damage;
         currentHP = Mathf.Max(currentHP, 0);
+
+        if (animator != null)
+        {
+            animator.SetTrigger("Hit");
+        }
+
+        if (currentHP <= 0)
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger("Die");
+            }
+        }
     }
+
 }

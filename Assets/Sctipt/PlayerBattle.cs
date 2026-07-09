@@ -5,16 +5,20 @@ public class PlayerBattle : MonoBehaviour
     public int maxHP = 100;
     public int currentHP;
 
-    public bool isGuarding;
-    public bool isDodging;
-
     public Animator animator;
 
-    public bool isAttacking;
-    public float attackHitDelay = 0.4f;
     public int attackDamage = 20;
+    public float attackHitDelay = 0.4f;
 
-    private void Start()
+    public bool isGuarding;
+    public bool isDodging;
+    public bool isAttacking;
+    public bool isDead;
+
+    public float dodgeDistance = 1.2f;
+    public float dodgeTime = 0.25f;
+
+    void Start()
     {
         currentHP = maxHP;
     }
@@ -22,8 +26,7 @@ public class PlayerBattle : MonoBehaviour
     public void Attack(EnemyBattle enemy)
     {
         if (enemy == null) return;
-        if (isAttacking) return;
-        if (isDodging) return;
+        if (isAttacking || isDodging || isDead) return;
 
         StartCoroutine(AttackCoroutine(enemy));
     }
@@ -33,27 +36,22 @@ public class PlayerBattle : MonoBehaviour
         isAttacking = true;
 
         if (animator != null)
-        {
             animator.SetTrigger("Attack");
-        }
 
         yield return new WaitForSeconds(attackHitDelay);
 
         if (enemy != null && enemy.currentHP > 0)
-        {
             enemy.TakeDamage(attackDamage);
-            Debug.Log("UŒ‚ƒqƒbƒg");
-        }
 
         yield return new WaitForSeconds(0.4f);
 
         isAttacking = false;
     }
 
-
-
     public void TakeDamage(int damage)
     {
+        if (isDead) return;
+
         if (isDodging)
         {
             Debug.Log("‰ñ”ğ¬Œ÷");
@@ -63,35 +61,91 @@ public class PlayerBattle : MonoBehaviour
         if (isGuarding)
         {
             damage /= 2;
-            Debug.Log("ƒK[ƒh‚ÅŒyŒ¸");
         }
 
         currentHP -= damage;
         currentHP = Mathf.Max(currentHP, 0);
+
+        if (currentHP <= 0)
+        {
+            isDead = true;
+
+            if (animator != null)
+                animator.SetTrigger("Die");
+
+            return;
+        }
+
+        if (animator != null)
+            animator.SetTrigger("Hit");
     }
 
     public void GuardStart()
     {
+        if (isDead) return;
+
         isGuarding = true;
+
+        if (animator != null)
+            animator.SetBool("Guard", true);
     }
 
     public void GuardEnd()
     {
         isGuarding = false;
+
+        if (animator != null)
+            animator.SetBool("Guard", false);
     }
 
-    public void Dodge()
+    public void DodgeLeft()
     {
-        StartCoroutine(DodgeCoroutine());
+        if (isDodging || isDead) return;
+        StartCoroutine(DodgeCoroutine(-1));
     }
 
-    private System.Collections.IEnumerator DodgeCoroutine()
+    public void DodgeRight()
+    {
+        if (isDodging || isDead) return;
+        StartCoroutine(DodgeCoroutine(1));
+    }
+
+    private System.Collections.IEnumerator DodgeCoroutine(int direction)
     {
         isDodging = true;
-        Debug.Log("‰ñ”ğ’†");
 
-        yield return new WaitForSeconds(0.5f);
+        if (animator != null)
+        {
+            if (direction < 0)
+                animator.SetTrigger("DodgeL");
+            else
+                animator.SetTrigger("DodgeR");
+        }
 
+        Vector3 start = transform.position;
+        Vector3 end = start + new Vector3(direction * dodgeDistance, 0, 0);
+
+        float timer = 0f;
+
+        while (timer < dodgeTime)
+        {
+            timer += Time.deltaTime;
+            transform.position = Vector3.Lerp(start, end, timer / dodgeTime);
+            yield return null;
+        }
+
+        yield return new WaitForSeconds(0.2f);
+
+        timer = 0f;
+
+        while (timer < dodgeTime)
+        {
+            timer += Time.deltaTime;
+            transform.position = Vector3.Lerp(end, start, timer / dodgeTime);
+            yield return null;
+        }
+
+        transform.position = start;
         isDodging = false;
     }
 }
