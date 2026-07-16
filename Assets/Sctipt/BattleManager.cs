@@ -1,5 +1,6 @@
 using UnityEngine;
 using TMPro;
+using Unity.VisualScripting.Antlr3.Runtime;
 
 public class BattleManager : MonoBehaviour
 {
@@ -71,11 +72,13 @@ public class BattleManager : MonoBehaviour
 
     public void OnGuardDown()
     {
+        if (player == null) return;
         player.GuardStart();
     }
 
     public void OnGuardUp()
     {
+        if (player == null) return;
         player.GuardEnd();
     }
 
