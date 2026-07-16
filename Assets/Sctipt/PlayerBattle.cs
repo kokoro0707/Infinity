@@ -12,113 +12,197 @@ public class PlayerBattle : MonoBehaviour
     public float attackHitDelay = 0.4f;
     public float attackEndDelay = 0.4f;
 
-    [Header("防御")]
-    [Range(0f, 1f)]
+    [Header("ガード")]
     public float guardDamageRate = 0.3f;
 
-    [Tooltip("ガード開始後、この秒数以内ならパリィ")]
+    // ガード開始からこの時間以内ならパリィ
     public float parryTime = 0.25f;
 
     [Header("回避")]
     public float dodgeDistance = 1.2f;
     public float dodgeTime = 0.25f;
 
-    [Header("参照")]
+
+    [Header("エフェクト")]
+    public GameObject slashEffectPrefab;
+    public Transform slashEffectPoint;
+
+    public GameObject parryEffectPrefab;
+    public Transform parryEffectPoint;
+
+
+    [Header("UI")]
+    public HPBarUI hpBar;
+
+
+    [Header("Animator")]
     public Animator animator;
 
-    public ParticleSystem slashEfect;
 
+    [Header("状態")]
     public bool isAttacking;
     public bool isGuarding;
     public bool isDodging;
-    public bool isDead;
     public bool isParrying;
+    public bool isDead;
+
 
     private float guardStartTime;
 
-    private void Start()
+
+
+    void Start()
     {
         currentHP = maxHP;
+
+        if (hpBar != null)
+        {
+            hpBar.SetHP(currentHP, maxHP);
+        }
     }
+
+
+
+    //==========================
+    // 攻撃
+    //==========================
 
     public void Attack(EnemyBattle enemy)
     {
-        if (isParrying) return;
         if (enemy == null) return;
-        if (isAttacking || isGuarding || isDodging || isDead) return;
+
+        if (isAttacking || isGuarding || isDodging || isDead)
+            return;
+
 
         StartCoroutine(AttackCoroutine(enemy));
     }
 
-    private IEnumerator AttackCoroutine(EnemyBattle enemy)
+
+    IEnumerator AttackCoroutine(EnemyBattle enemy)
     {
         isAttacking = true;
+
 
         if (animator != null)
         {
             animator.SetTrigger("Attack");
-            if(slashEfect!=null)
-            {
-                slashEfect.Play();
-            }
         }
 
+
+        // 剣を振るまで待つ
         yield return new WaitForSeconds(attackHitDelay);
+
+
+
+        // 斬撃エフェクト
+        if (slashEffectPrefab != null &&
+           slashEffectPoint != null)
+        {
+            Instantiate(
+                slashEffectPrefab,
+                slashEffectPoint.position,
+                slashEffectPoint.rotation
+            );
+        }
+
+
 
         if (enemy != null && enemy.currentHP > 0)
         {
             enemy.TakeDamage(attackDamage);
         }
 
+
         yield return new WaitForSeconds(attackEndDelay);
+
 
         isAttacking = false;
     }
 
+
+
+    //==========================
+    // 敵攻撃を受ける
+    //==========================
+
     public DefenseResult ReceiveEnemyAttack(int damage)
     {
         if (isDead)
-        {
             return DefenseResult.None;
-        }
 
+
+
+        // 回避成功
         if (isDodging)
         {
-            Debug.Log("回避成功");
             return DefenseResult.Dodge;
         }
 
+
+
+        // ガード中
         if (isGuarding)
         {
-            float guardElapsed = Time.time - guardStartTime;
+            float time =
+                Time.time - guardStartTime;
 
-            if (guardElapsed <= parryTime)
+
+            // パリィ成功
+            if (time <= parryTime)
             {
-                if (animator != null)
-                {
-                    animator.SetTrigger("Parry");
-                }
-
-                Debug.Log("パリィ成功");
                 StartCoroutine(ParryCoroutine());
+
+                SpawnParryEffect();
+
                 return DefenseResult.Parry;
             }
 
-            int guardDamage = Mathf.CeilToInt(damage * guardDamageRate);
-            ApplyDamage(guardDamage);
 
-            Debug.Log("ガード成功");
+
+            // ガード成功
+            int guardDamage =
+                Mathf.CeilToInt(
+                    damage * guardDamageRate
+                );
+
+
+            Damage(guardDamage);
+
             return DefenseResult.Guard;
         }
 
-        ApplyDamage(damage);
+
+
+        // 通常被弾
+        Damage(damage);
+
         return DefenseResult.Hit;
     }
 
-    private void ApplyDamage(int damage)
+
+
+    //==========================
+    // ダメージ
+    //==========================
+
+    void Damage(int damage)
     {
         currentHP -= damage;
-        currentHP = Mathf.Max(currentHP, 0);
+
+        currentHP =
+            Mathf.Max(currentHP, 0);
+
+
+        if (hpBar != null)
+        {
+            hpBar.SetHP(
+                currentHP,
+                maxHP
+            );
+        }
+
+
 
         if (currentHP <= 0)
         {
@@ -126,127 +210,232 @@ public class PlayerBattle : MonoBehaviour
             return;
         }
 
+
+
         if (animator != null)
         {
             animator.SetTrigger("Hit");
         }
     }
 
-    private void Die()
-    {
-        if (isDead) return;
 
-        isDead = true;
-        isGuarding = false;
-        isDodging = false;
-        isAttacking = false;
+
+    //==========================
+    // パリィ
+    //==========================
+
+    IEnumerator ParryCoroutine()
+    {
+        isParrying = true;
+
 
         if (animator != null)
         {
-            animator.SetBool("Guard", false);
-            animator.SetTrigger("Die");
+            animator.SetBool(
+                "Guard",
+                false
+            );
+
+            animator.SetTrigger(
+                "Parry"
+            );
         }
+
+
+        yield return new WaitForSeconds(0.6f);
+
+
+        isParrying = false;
     }
+
+
+
+    void SpawnParryEffect()
+    {
+        if (parryEffectPrefab == null)
+            return;
+
+
+        Vector3 pos =
+            transform.position;
+
+
+        Quaternion rot =
+            Quaternion.identity;
+
+
+
+        if (parryEffectPoint != null)
+        {
+            pos =
+            parryEffectPoint.position;
+
+            rot =
+            parryEffectPoint.rotation;
+        }
+
+
+
+        Instantiate(
+            parryEffectPrefab,
+            pos,
+            rot
+        );
+    }
+
+
+
+    //==========================
+    // ガード
+    //==========================
 
     public void GuardStart()
     {
-        if (isDead || isDodging || isAttacking) return;
+        if (isDead ||
+           isAttacking ||
+           isDodging)
+            return;
+
 
         isGuarding = true;
-        guardStartTime = Time.time;
+
+
+        guardStartTime =
+            Time.time;
+
+
 
         if (animator != null)
         {
-            animator.SetBool("Guard", true);
+            animator.SetBool(
+                "Guard",
+                true
+            );
         }
     }
+
+
 
     public void GuardEnd()
     {
         isGuarding = false;
 
+
         if (animator != null)
         {
-            animator.SetBool("Guard", false);
+            animator.SetBool(
+                "Guard",
+                false
+            );
         }
     }
 
+
+
+    //==========================
+    // 回避
+    //==========================
+
     public void DodgeLeft()
     {
-        if (isParrying) return;
-        if (isDodging || isDead || isGuarding || isAttacking) return;
+        if (isDodging || isDead)
+            return;
 
         StartCoroutine(DodgeCoroutine(-1));
     }
 
+
     public void DodgeRight()
     {
-        if (isParrying) return;
-        if (isDodging || isDead || isGuarding || isAttacking) return;
+        if (isDodging || isDead)
+            return;
 
         StartCoroutine(DodgeCoroutine(1));
     }
 
-    private IEnumerator DodgeCoroutine(int direction)
+
+
+    IEnumerator DodgeCoroutine(int direction)
     {
         isDodging = true;
 
+
         if (animator != null)
         {
-            animator.SetTrigger(direction < 0 ? "DodgeL" : "DodgeR");
+            if (direction < 0)
+                animator.SetTrigger("DodgeL");
+            else
+                animator.SetTrigger("DodgeR");
         }
 
-        Vector3 startPosition = transform.position;
-        Vector3 dodgePosition =
-            startPosition + transform.right * direction * dodgeDistance;
 
-        float elapsed = 0f;
 
-        while (elapsed < dodgeTime)
+        Vector3 start =
+            transform.position;
+
+
+        Vector3 end =
+            start +
+            transform.right *
+            direction *
+            dodgeDistance;
+
+
+
+        float timer = 0;
+
+
+        while (timer < dodgeTime)
         {
-            elapsed += Time.deltaTime;
+            timer += Time.deltaTime;
 
-            transform.position = Vector3.Lerp(
-                startPosition,
-                dodgePosition,
-                elapsed / dodgeTime
-            );
+            transform.position =
+                Vector3.Lerp(
+                    start,
+                    end,
+                    timer / dodgeTime
+                );
 
             yield return null;
         }
 
-        yield return new WaitForSeconds(0.15f);
 
-        elapsed = 0f;
+        yield return new WaitForSeconds(0.2f);
 
-        while (elapsed < dodgeTime)
-        {
-            elapsed += Time.deltaTime;
 
-            transform.position = Vector3.Lerp(
-                dodgePosition,
-                startPosition,
-                elapsed / dodgeTime
-            );
-
-            yield return null;
-        }
-
-        transform.position = startPosition;
         isDodging = false;
     }
-    private IEnumerator ParryCoroutine()
+
+
+
+    //==========================
+    // 死亡
+    //==========================
+
+    void Die()
     {
-        isParrying = true;
+        isDead = true;
 
-        animator.SetTrigger("Parry");
+        isGuarding = false;
+        isDodging = false;
+        isAttacking = false;
 
-        yield return new WaitForSeconds(0.6f);
 
-        isParrying = false;
+        if (animator != null)
+        {
+            animator.SetBool(
+                "Guard",
+                false
+            );
+
+            animator.SetTrigger(
+                "Die"
+            );
+        }
     }
-
 }
+
+
 
 public enum DefenseResult
 {

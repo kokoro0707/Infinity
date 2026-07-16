@@ -10,160 +10,180 @@ public class EnemyBattle : MonoBehaviour
     [Header("攻撃")]
     public int attackDamage = 15;
 
-    [Tooltip("攻撃後、次の攻撃まで待つ時間")]
+    // 次の攻撃までの時間
     public float attackInterval = 3f;
 
-    [Tooltip("！マークを表示してから攻撃アニメーションを始めるまでの時間")]
+    // 「！」表示時間
     public float attackWarningTime = 1f;
 
-    [Tooltip("攻撃アニメーション開始からダメージ判定までの時間")]
+    // 攻撃アニメーションからヒットまで
     public float attackHitDelay = 0.4f;
+
 
     [Header("参照")]
     public PlayerBattle player;
     public Animator animator;
     public GameObject warningMark;
 
+
     [Header("状態")]
     public bool isAttacking;
     public bool isDead;
-    public bool isParried;
+    public bool isStunned;
 
-    private Coroutine attackLoopCoroutine;
+    public HPBarUI hpBar;
 
-    private void Start()
+    void Start()
     {
         currentHP = maxHP;
 
-        // InspectorでPlayerが未設定なら自動で探す
+        if (hpBar != null)
+        {
+            hpBar.SetHP(currentHP, maxHP);
+        }
+
+        // Inspector未設定なら自動取得
         if (player == null)
         {
             player = FindObjectOfType<PlayerBattle>();
         }
 
-        // 攻撃予告マークを最初は非表示
         if (warningMark != null)
         {
             warningMark.SetActive(false);
         }
 
-        attackLoopCoroutine = StartCoroutine(EnemyAttackLoop());
+        StartCoroutine(EnemyAttackLoop());
     }
 
-    /// <summary>
-    /// 敵が一定間隔で攻撃する処理
-    /// </summary>
-    private IEnumerator EnemyAttackLoop()
+
+
+    //==============================
+    // 敵攻撃処理
+    //==============================
+
+    IEnumerator EnemyAttackLoop()
     {
-        // ゲーム開始直後に少し待つ
         yield return new WaitForSeconds(1.5f);
+
 
         while (!isDead)
         {
-            // Playerが見つからない場合
-            if (player == null)
-            {
-                yield return null;
-                continue;
-            }
-
-            // Playerが死亡していたら攻撃終了
-            if (player.isDead)
+            // プレイヤー死亡
+            if (player == null || player.isDead)
             {
                 yield break;
             }
 
-            // パリィされてよろけている間は攻撃しない
-            if (isParried)
+
+            // 怯み中なら待つ
+            if (isStunned)
             {
                 yield return null;
                 continue;
             }
 
+
             isAttacking = true;
 
-            // 攻撃予告を表示
+
+            // 攻撃予告表示
             if (warningMark != null)
             {
                 warningMark.SetActive(true);
             }
 
-            Debug.Log("敵が攻撃準備");
+            Debug.Log("敵攻撃準備");
 
-            // プレイヤーが防御や回避するための予告時間
+
+            // 予告時間
             yield return new WaitForSeconds(attackWarningTime);
 
-            if (isDead)
-            {
-                yield break;
-            }
 
-            // 攻撃予告を非表示
+
+            // 攻撃予告OFF
             if (warningMark != null)
             {
                 warningMark.SetActive(false);
             }
 
-            // 敵の攻撃アニメーション
+
+
+            // 攻撃アニメーション
             if (animator != null)
             {
                 animator.SetTrigger("Attack");
             }
 
-            // 剣が当たるタイミングまで待つ
+
+            // 剣が当たるタイミング
             yield return new WaitForSeconds(attackHitDelay);
 
-            if (isDead)
-            {
-                yield break;
-            }
 
+
+            // プレイヤーへ攻撃
             if (player != null && !player.isDead)
             {
-                // プレイヤー側で
-                // 被弾・ガード・パリィ・回避を判定する
                 DefenseResult result =
                     player.ReceiveEnemyAttack(attackDamage);
+
 
                 switch (result)
                 {
                     case DefenseResult.Hit:
-                        Debug.Log("敵の攻撃がヒット");
+                        Debug.Log("プレイヤーに命中");
                         break;
+
 
                     case DefenseResult.Guard:
-                        Debug.Log("プレイヤーがガード");
+                        Debug.Log("ガードされた");
                         break;
+
 
                     case DefenseResult.Parry:
-                        Debug.Log("プレイヤーがパリィ");
-                        StartCoroutine(ParriedCoroutine());
+                        Debug.Log("パリィされた");
+
+                        StartCoroutine(StunCoroutine());
                         break;
 
+
                     case DefenseResult.Dodge:
-                        Debug.Log("プレイヤーが回避");
+                        Debug.Log("回避された");
                         break;
                 }
             }
 
+
             isAttacking = false;
+
 
             // 次の攻撃まで待つ
             yield return new WaitForSeconds(attackInterval);
         }
     }
 
-    /// <summary>
-    /// プレイヤーから攻撃を受けたとき
-    /// </summary>
+
+
+    //==============================
+    // ダメージ処理
+    //==============================
+
     public void TakeDamage(int damage)
     {
-        if (isDead) return;
+        if (isDead)
+            return;
+
 
         currentHP -= damage;
+
         currentHP = Mathf.Max(currentHP, 0);
 
-        Debug.Log("敵が " + damage + " ダメージを受けた");
+
+        if (hpBar != null)
+        {
+            hpBar.SetHP(currentHP, maxHP);
+        }
+
 
         if (currentHP <= 0)
         {
@@ -171,64 +191,82 @@ public class EnemyBattle : MonoBehaviour
             return;
         }
 
-        // 被弾アニメーション
+
         if (animator != null)
         {
             animator.SetTrigger("Hit");
         }
     }
 
-    /// <summary>
-    /// パリィされたときのよろけ処理
-    /// </summary>
-    private IEnumerator ParriedCoroutine()
-    {
-        if (isDead) yield break;
 
-        isParried = true;
+
+
+    //==============================
+    // パリィで怯む
+    //==============================
+
+    IEnumerator StunCoroutine()
+    {
+        isStunned = true;
         isAttacking = false;
 
+
+        // 攻撃予告消す
         if (warningMark != null)
         {
             warningMark.SetActive(false);
         }
 
+
+        // 被弾モーションで怯む
         if (animator != null)
         {
-            animator.SetTrigger("Parried");
+            animator.SetTrigger("Hit");
         }
 
-        Debug.Log("敵がパリィされてよろけた");
 
-        // よろけ時間
-        yield return new WaitForSeconds(1f);
+        Debug.Log("敵が怯み中");
 
-        isParried = false;
+
+        // 怯み時間
+        yield return new WaitForSeconds(0.8f);
+
+
+        isStunned = false;
+
+
+        Debug.Log("敵復帰");
     }
 
-    /// <summary>
-    /// 敵の死亡処理
-    /// </summary>
-    private void Die()
+
+
+    //==============================
+    // 死亡
+    //==============================
+
+    void Die()
     {
-        if (isDead) return;
+        if (isDead)
+            return;
+
 
         isDead = true;
-        isAttacking = false;
-        isParried = false;
 
-        currentHP = 0;
+        isAttacking = false;
+
 
         if (warningMark != null)
         {
             warningMark.SetActive(false);
         }
+
 
         if (animator != null)
         {
             animator.SetTrigger("Die");
         }
 
-        Debug.Log("敵が死亡した");
+
+        Debug.Log("敵死亡");
     }
 }
